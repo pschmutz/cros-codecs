@@ -3224,22 +3224,29 @@ impl Parser {
 
         sps.extension_present_flag = r.read_bit()?;
         if sps.extension_present_flag {
+            // Per ITU-T H.265 Section 7.3.2.2.1, all extension flags and
+            // sps_extension_4bits must be read as a contiguous block BEFORE
+            // parsing any extension data. The previous code interleaved flag
+            // reads with extension data parsing, which corrupted the
+            // bitstream position for profiles using Range Extensions (RExt).
             sps.range_extension_flag = r.read_bit()?;
+            let multilayer_extension_flag = r.read_bit()?;
+            let three_d_extension_flag = r.read_bit()?;
+            sps.scc_extension_flag = r.read_bit()?;
+            r.skip_bits(4)?; // sps_extension_4bits
+
             if sps.range_extension_flag {
                 Self::parse_sps_range_extension(&mut sps, &mut r)?;
             }
 
-            let multilayer_extension_flag = r.read_bit()?;
             if multilayer_extension_flag {
                 return Err("Multilayer extension not supported.".into());
             }
 
-            let three_d_extension_flag = r.read_bit()?;
             if three_d_extension_flag {
                 return Err("3D extension not supported.".into());
             }
 
-            sps.scc_extension_flag = r.read_bit()?;
             if sps.scc_extension_flag {
                 Self::parse_sps_scc_extension(&mut sps, &mut r)?;
             }
@@ -3546,28 +3553,30 @@ impl Parser {
 
         pps.extension_present_flag = r.read_bit()?;
         if pps.extension_present_flag {
+            // Per ITU-T H.265 Section 7.3.2.3.1, all extension flags and
+            // pps_extension_4bits must be read as a contiguous block BEFORE
+            // parsing any extension data (same fix as SPS above).
             pps.range_extension_flag = r.read_bit()?;
+            let multilayer_extension_flag = r.read_bit()?;
+            let three_d_extension_flag = r.read_bit()?;
+            pps.scc_extension_flag = r.read_bit()?;
+            r.skip_bits(4)?; // pps_extension_4bits
 
             if pps.range_extension_flag {
                 Self::parse_pps_range_extension(&mut pps, sps, &mut r)?;
             }
 
-            let multilayer_extension_flag = r.read_bit()?;
             if multilayer_extension_flag {
                 return Err("Multilayer extension is not supported".into());
             }
 
-            let three_d_extension_flag = r.read_bit()?;
             if three_d_extension_flag {
                 return Err("3D extension is not supported".into());
             }
 
-            pps.scc_extension_flag = r.read_bit()?;
             if pps.scc_extension_flag {
                 Self::parse_pps_scc_extension(&mut pps, sps, &mut r)?;
             }
-
-            r.skip_bits(4)?; // pps_extension_4bits
         }
 
         log::debug!("Parsed PPS({}), NAL size was {}", pps.pic_parameter_set_id, nalu.size);
